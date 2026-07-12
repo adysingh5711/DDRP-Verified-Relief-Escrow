@@ -60,10 +60,10 @@ The sections above answer *why*; the sections below pin down the *how* that was 
 
 §6 pilots on a **routine pre-monsoon procurement** — which has **no disaster declaration** — while §4 says Chainlink CRE "opens a relief round." Both can't be universally true. Resolution: commitments carry a type.
 
-- **`ROUTINE`** — opens on funding. Attestation is honestly **2-of-2 human** (volunteer + camp); the oracle slot is inactive, and the pitch says so plainly.
-- **`DECLARATION_GATED`** — sits in `AwaitingDeclaration` after funding, opens only when the CRE-written `DisasterOracle.isActive(regionId)` flips; the oracle-adapter also occupies the third attestor slot (2-of-3), attesting mechanically with the declaration-record hash.
+- **`ROUTINE`** — opens on funding.
+- **`DECLARATION_GATED`** — sits in `AwaitingDeclaration` after funding, opens only when the CRE-written `DisasterOracle.isActive(regionId)` flips (each commitment names its oracle at registration).
 
-The demo shows one of each.
+**The oracle gates, humans attest** (eng-review D9): a disaster declaration proves a disaster exists, not that a delivery happened — so it opens rounds and lands in the audit trail (`RoundOpened` carries the declaration hash), but never counts toward the delivery quorum. Delivery is confirmed by a **policy-encoded human quorum** (`requiredMask` + `threshold`, fixed at registration like the amount; demo policy: volunteer + camp both required). The demo shows one commitment of each type, **leading with the gated flow** — it's the one that survives "remove the blockchain"; the routine flow is the year-round on-ramp that proves the rails between disasters.
 
 ### 8.2 Tech stack (previously unstated)
 
@@ -79,11 +79,11 @@ The demo shows one of each.
 
 ### 8.3 State machine & the no-override guarantee, made literal
 
-`Registered → Funded → (AwaitingDeclaration →) Open → Released | Frozen | Expired`
+`Registered → (AwaitingDeclaration →) Open → Released | Frozen | Refunded` (funding transitions directly to Open or AwaitingDeclaration; `Funded` is an event, not a state)
 
-- Deadline clock starts at `Open`. Quorum (2 attestations) auto-releases to the NGO/supplier — no release function anyone "calls to approve."
-- **Two refund paths, neither unilateral:** (a) `Expired` — deadline passes with quorum < 2 → funder reclaims (pre-agreed policy, encoded at registration); (b) mutual cancel — funder AND NGO co-sign from `Frozen`.
-- **Freeze** (funder or NGO, pre-quorum only) pauses attestation and the deadline clock. From `Frozen`, both parties co-sign resume (`→ Open`) or cancel (`→ Refunded`). A funder cannot freeze-then-claw-back alone.
+- Deadline clock starts at `Open`. Meeting the quorum policy auto-releases to the NGO/supplier — no release function anyone "calls to approve."
+- **Refund paths, none unilateral except pre-agreed timeouts:** (a) deadline passes without quorum → funder reclaims; (b) declaration never arrives within the pre-agreed `declarationWindow` → funder reclaims; (c) mutual cancel — funder AND NGO co-sign from `Frozen`.
+- **Freeze** (funder or NGO, pre-quorum only) pauses attestation and the deadline clock — and **auto-thaws** after a pre-agreed `freezeWindow` back to `Open` with the deadline extended (eng-review D8). Freeze buys a pause, never a veto: a funder can neither claw back nor stall forever.
 - The only privileged address anywhere is the CRE forwarder on `DisasterOracle`, and it can only flip declaration flags — it can never move funds.
 
 ### 8.4 Attestor key management (previously implicit)
@@ -92,8 +92,8 @@ Attestor addresses are part of the registered commitment and **must be approved 
 
 ### 8.5 Events & audit schema
 
-Contract events: `PartyRegistered, CommitmentRegistered, Funded, RoundOpened, Attested, Released, Frozen, Resumed, Refunded`.
-Subgraph entities: `Party`, `Commitment`, `Attestation`, `Settlement` — one GraphQL query answers "show me every ₹ from commitment to release," which is the donor/journalist story in §Technology mapping.
+Contract events: `CommitmentRegistered, Funded, RoundOpened, Attested, Released, Frozen, Resumed, Refunded`.
+Subgraph entities: `Commitment`, `Attestation`, `Settlement` — one GraphQL query answers "show me every ₹ from commitment to release." The honest audit claim: anyone can independently verify the **money trail** (evidence *hashes* are on-chain; the files behind them are off-chain until IPFS lands in v2). Party names come via live ENS resolution — one .eth name registered free on Ethereum Sepolia (testnet ENS, no mainnet spend) with real subname records for the demo wallets, resolved in the UI with wagmi pinned to Sepolia.
 
 ### 8.6 Explicitly deferred (YAGNI, on the record)
 
