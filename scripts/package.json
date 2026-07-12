@@ -1,0 +1,15 @@
+{
+  "name": "ddrp-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "simulate-cre": "tsx simulate-cre.ts",
+    "seed": "tsx seed.ts"
+  },
+  "dependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0"
+  }
+}
