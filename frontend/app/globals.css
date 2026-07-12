@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fafafa;
+  --surface: #ffffff;
+  --border: #e4e4e7;
+  --foreground: #18181b;
+  --muted: #71717a;
+  --accent: #0052ff; /* Base blue — the one functional accent in this UI */
+  --accent-foreground: #ffffff;
+
+  --state-registered: #71717a;
+  --state-awaiting: #7c3aed;
+  --state-open: #0052ff;
+  --state-released: #059669;
+  --state-frozen: #d97706;
+  --state-refunded: #dc2626;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0b;
+    --surface: #141416;
+    --border: #26262a;
+    --foreground: #f4f4f5;
+    --muted: #a1a1aa;
+    --accent: #4d8dff;
+    --accent-foreground: #0a0a0b;
+
+    --state-registered: #a1a1aa;
+    --state-awaiting: #a78bfa;
+    --state-open: #4d8dff;
+    --state-released: #34d399;
+    --state-frozen: #fbbf24;
+    --state-refunded: #f87171;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+* {
+  border-color: var(--border);
+}
