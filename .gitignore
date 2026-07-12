@@ -1,0 +1,30 @@
+# env / secrets
+.env
+.env.*
+!.env.example
+*.key
+wallets.json
+scripts/wallets.json
+
+# Foundry
+contracts/cache/
+contracts/out/
+contracts/broadcast/
+contracts/lib/
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/.vercel/
+*.tsbuildinfo
+
+# Subgraph
+subgraph/build/
+subgraph/generated/
+
+# misc
+.DS_Store
+*.log
+.vscode/
+.idea/
