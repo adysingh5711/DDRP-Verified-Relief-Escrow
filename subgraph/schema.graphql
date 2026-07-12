@@ -1,0 +1,41 @@
+type Commitment @entity(immutable: false) {
+  id: ID! # commitmentId
+  funder: Bytes!
+  ngo: Bytes!
+  payee: Bytes!
+  ctype: String! # ROUTINE | DECLARATION_GATED
+  state: String! # Registered | AwaitingDeclaration | Open | Released | Frozen | Refunded
+  amount: BigInt!
+  regionId: Bytes!
+  termsHash: Bytes!
+  requiredMask: Int!
+  threshold: Int!
+  duration: BigInt!
+  fundedAt: BigInt
+  openedAt: BigInt
+  deadline: BigInt # openedAt + duration; recomputed on Resumed/thaw so a
+  # stale deadline never misleads the funder's reclaim timing (#10)
+  frozenAt: BigInt
+  declarationHash: Bytes # set on RoundOpened, GATED only
+  attestations: [Attestation!]! @derivedFrom(field: "commitment")
+  settlement: Settlement
+}
+
+type Attestation @entity(immutable: true) {
+  id: ID! # commitmentId-attestor
+  commitment: Commitment!
+  attestor: Bytes!
+  evidenceHash: Bytes!
+  timestamp: BigInt!
+  txHash: Bytes!
+}
+
+type Settlement @entity(immutable: true) {
+  id: ID! # commitmentId
+  commitment: Commitment!
+  kind: String! # RELEASED | EXPIRED | DECLARATION_EXPIRED | CANCELLED
+  to: Bytes!
+  amount: BigInt!
+  timestamp: BigInt!
+  txHash: Bytes!
+}
