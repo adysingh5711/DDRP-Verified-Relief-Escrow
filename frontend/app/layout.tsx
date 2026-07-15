@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Fraunces } from "next/font/google";
 import Link from "next/link";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import "./globals.css";
@@ -12,6 +12,12 @@ const geistSans = Geist({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+// Display face for the landing page only — restrained use, headlines only.
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
   subsets: ["latin"],
 });
 
@@ -28,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <Providers>
@@ -38,7 +44,12 @@ export default function RootLayout({
                 <span className="text-lg font-semibold tracking-tight">DDRP</span>
                 <span className="font-mono text-xs text-muted">v2</span>
               </Link>
-              <ConnectButton />
+              <div className="flex items-center gap-6">
+                <Link href="/dashboard" className="text-sm text-muted transition-colors hover:text-foreground">
+                  Dashboard
+                </Link>
+                <ConnectButton />
+              </div>
             </div>
           </header>
           <main className="flex flex-1 flex-col">{children}</main>

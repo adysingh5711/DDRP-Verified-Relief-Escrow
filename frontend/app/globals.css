@@ -15,6 +15,14 @@
   --state-released: #059669;
   --state-frozen: #d97706;
   --state-refunded: #dc2626;
+
+  /* Landing page only — a case-file/registry palette, scoped under .archive
+     so the rest of the app (dashboard, commitment detail) is untouched. */
+  --archive-paper: #f5f3ec;
+  --archive-ink: #16160f;
+  --archive-ink-muted: #5c5a4c;
+  --archive-rule: #ddd8c9;
+  --archive-stamp: #b23a2e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,6 +41,12 @@
     --state-released: #34d399;
     --state-frozen: #fbbf24;
     --state-refunded: #f87171;
+
+    --archive-paper: #121210;
+    --archive-ink: #f1eee2;
+    --archive-ink-muted: #a39e8c;
+    --archive-rule: #2b2a22;
+    --archive-stamp: #e2685c;
   }
 }
 
@@ -46,6 +60,13 @@
   --color-accent-foreground: var(--accent-foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-fraunces);
+
+  --color-paper: var(--archive-paper);
+  --color-ink: var(--archive-ink);
+  --color-ink-muted: var(--archive-ink-muted);
+  --color-rule: var(--archive-rule);
+  --color-stamp: var(--archive-stamp);
 }
 
 body {
@@ -55,4 +76,40 @@ body {
 
 * {
   border-color: var(--border);
+}
+
+/* Scroll reveal: toggled by the Reveal client component (IntersectionObserver). */
+.reveal {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Page-load stagger: plays immediately, delay set inline per element. */
+@keyframes load-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.load-in {
+  animation: load-in 0.7s ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .load-in {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

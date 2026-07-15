@@ -28,3 +28,4 @@ subgraph/generated/
 *.log
 .vscode/
 .idea/
+.gstack/
