@@ -124,7 +124,7 @@ Only do this if you want the real workflow instead of `scripts/simulate-cre.ts`.
 
 **5a. Create a Studio account + subgraph:**
 - Go to https://thegraph.com/studio/, connect a wallet, click "Create a Subgraph".
-- Name it `ddrp-v2` (or anything — you'll reference this name in the deploy command).
+- Name it `ddrp` (or anything — you'll reference this name in the deploy command).
 - Copy the **Deploy Key** shown on the subgraph's page.
 
 **5b. Authenticate the CLI:**
@@ -142,12 +142,12 @@ npx graph auth <deploy key from 5a>
 ```bash
 npm run codegen
 npm run build
-npx graph deploy ddrp-v2 --node https://api.studio.thegraph.com/deploy/
+npx graph deploy ddrp --node https://api.studio.thegraph.com/deploy/
 ```
 - It'll prompt for a version label (e.g. `v0.0.1`).
 
 **5e. Copy the query URL:**
-- The Studio page shows a "Queries (HTTP)" URL like `https://api.studio.thegraph.com/query/<id>/ddrp-v2/v0.0.1`.
+- The Studio page shows a "Queries (HTTP)" URL like `https://api.studio.thegraph.com/query/<id>/ddrp/v0.0.1`.
 - Paste it into `.env` (`SUBGRAPH_QUERY_URL`) and `frontend/.env.local` (`NEXT_PUBLIC_SUBGRAPH_URL`).
 
 **Verify:** open the query URL's playground in a browser and run:

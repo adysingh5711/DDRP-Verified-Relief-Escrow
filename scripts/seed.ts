@@ -43,7 +43,7 @@ async function main() {
   const deployerClient = createWalletClient({ account: deployer, chain: baseSepolia, transport: http(rpcUrl) });
   const funderClient = createWalletClient({ account: funder, chain: baseSepolia, transport: http(rpcUrl) });
 
-  const AMOUNT = 1_000_000_000n; // 1,000 USDC (6 decimals)
+  const AMOUNT = 5_000_000n; // 5 USDC (6 decimals) — demo amount, sized to fit the funded demo wallet
   const DURATION = 7n * 24n * 60n * 60n;
   const DECLARATION_WINDOW = 30n * 24n * 60n * 60n;
   const FREEZE_WINDOW = 3n * 24n * 60n * 60n;
