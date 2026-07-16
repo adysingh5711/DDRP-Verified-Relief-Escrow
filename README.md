@@ -1,27 +1,46 @@
-# DDRP v2 — Verified-Delivery Relief Escrow & Coordination Protocol
+# DDRP — Verified Relief Escrow
 
-A Base Sepolia escrow that locks a relief-procurement budget and releases it
-only when a quorum of independent human attestors (field volunteer + camp)
-confirms delivery. A Chainlink CRE-verified disaster declaration can *gate*
-when a round opens, but it never joins the release quorum itself — the
-oracle proves a disaster exists, humans prove delivery happened. No party
-in the flow holds an override key. Full thesis: `idea.md`. Full design
-rationale + decision log: `design.md`, `todo.md`.
+**Money that releases itself when people who don't trust each other agree it should.**
+
+Disaster relief money moves slowly because it has to pass through a party
+someone doesn't trust: the funder wants proof before releasing, the NGO wants
+paid without months of paperwork, and nobody wants the outcome to depend on
+one organization's private spreadsheet. DDRP replaces that single point of
+trust with a **quorum**.
+
+DDRP locks a relief budget in an escrow contract on **Base** and pays it out
+only when a field volunteer *and* the receiving camp independently confirm
+delivery on-chain. **Chainlink CRE** can gate *when* a disaster-relief round
+is even allowed to open — proving a disaster is real — but it never gets a
+vote on whether delivery happened; that's a human call, always. **ENS** gives
+every funder, NGO, volunteer, and camp a human-readable identity, and **The
+Graph** indexes the entire commitment → attestation → payout trail into a
+public dashboard any donor or journalist can query — no permission needed,
+no spreadsheet requested.
+
+No party in this flow — not the funder, not the NGO, not the oracle — holds
+an override key. The contract only ever *executes* a policy the funder and
+NGO agreed to in advance; it never decides fund allocation on its own.
 
 ## Status
 
-Contracts, tests, subgraph, and frontend are built and verified locally.
-**Nothing is deployed to a public network yet** — that requires funded
-wallets, a few free third-party accounts, and manual faucet/registration
-steps only you can do (see [Manual steps](#manual-steps-thats-on-you) below).
+**Live on Base Sepolia.** Contracts, oracle, and subgraph are deployed;
+frontend ships to Vercel. 33/33 contract tests passing.
 
-## Architecture
+| Piece | Address / URL |
+|---|---|
+| `DDRPEscrow` | `0xe6c7E14CC0746dc72ba4F0494f4870ba87F8b5da` |
+| `DisasterOracle` | `0x2Abab414Ff2ECE486F654F3E564c20E8d1cca1eE` |
+| Subgraph | The Graph Studio (`ddrp`) |
+| Live demo | https://ddrp-verified-relief-escrow.vercel.app |
+
+## How it works
 
 ```
                          ┌─────────────────────┐
-   CRE workflow  ───────▶│   DisasterOracle     │  (forwarder-only writes;
-   (or simulate-cre.ts)  │  isActive(regionId)  │   can flip a flag, never
-                         └──────────┬───────────┘   move funds)
+   CRE workflow  ───────▶│   DisasterOracle     │  (write-only; can flip
+   (or simulate-cre.ts)  │  isActive(regionId)  │   a declaration flag,
+                         └──────────┬───────────┘   never move funds)
                                     │ read
                                     ▼
    funder ──fund──▶ ┌─────────────────────────────┐
@@ -31,53 +50,62 @@ steps only you can do (see [Manual steps](#manual-steps-thats-on-you) below).
                                      │ events
                                      ▼
                          ┌─────────────────────┐
-                         │   Subgraph (Studio)   │──▶ dashboard (/)
-                         │  Commitment/          │    audit playground
+                         │   Subgraph (Studio)   │──▶ public dashboard
+                         │  Commitment/          │    + audit playground
                          │  Attestation/         │
                          │  Settlement           │
                          └─────────────────────┘
-
-  /commitment/[id] in the frontend bypasses the subgraph and reads the
-  chain directly (wagmi useReadContract + useWatchContractEvent) so demo
-  state flips are visible in the same block.
 ```
+
+A commitment is registered up front — *"NGO X delivers Y relief kits to Camp
+Z, verified by volunteer + camp attestation"* — before any money moves. Two
+commitment types cover both cases that matter:
+
+- **ROUTINE** — opens as soon as it's funded. This is the year-round rail:
+  pre-monsoon kit procurement, run every season, proving the system works
+  long before a disaster ever hits.
+- **DECLARATION_GATED** — sits locked in `AwaitingDeclaration` until
+  Chainlink CRE confirms a real disaster declaration for that region. The
+  oracle only ever *opens the door*; humans still have to walk through it
+  before money moves. The declaration itself never counts toward the
+  delivery quorum — it just unlocks the round and lands in the audit trail.
+
+Release requires both the volunteer *and* the camp to attest — a 2-of-2
+human quorum fixed at registration, same as the amount and the deadline.
+There's no admin key anywhere in the system: the only privileged address is
+the oracle's forwarder, and all it can ever do is flip a declaration flag.
+Funds can only ever move to the payee (on quorum) or back to the funder (on
+timeout or a funder+NGO co-signed cancel) — never anywhere else, and never
+unilaterally.
+
+The commitment detail page reads the chain directly (wagmi
+`useReadContract` + `useWatchContractEvent`), so an attestation and the
+payout it triggers show up in the same block — no indexing lag on the page
+that matters most.
 
 ## Repo layout
 
 | Path | What it is |
 |---|---|
-| `contracts/` | Foundry project: `DDRPEscrow.sol`, `DisasterOracle.sol`, `MockUSDC.sol`, 33 passing tests, deploy script |
-| `scripts/` | `simulate-cre.ts` (CRE fallback), `seed.ts` (demo data), `wallets.json` (gitignored, generated demo keys) |
-| `subgraph/` | `schema.graphql`, `subgraph.yaml`, AssemblyScript mappings — builds clean to WASM |
-| `frontend/` | Next.js 16 + wagmi/viem + RainbowKit dashboard and commitment detail page |
+| `contracts/` | Foundry project: `DDRPEscrow.sol`, `DisasterOracle.sol`, `MockUSDC.sol`, 33 tests, deploy script |
+| `scripts/` | `simulate-cre.ts` (CRE fallback), `seed.ts` (demo data) |
+| `subgraph/` | `schema.graphql`, mappings, deployed manifest |
+| `frontend/` | Next.js + wagmi/viem + RainbowKit dashboard and commitment detail page |
 
 ## What's real vs. simulated
 
+Being upfront about this matters more than pretending everything is finished:
+
 | Piece | Status |
 |---|---|
-| Escrow state machine, quorum logic, freeze/thaw/co-sign, refund paths | **Real.** 33 Foundry tests cover every money path; full flow smoke-tested end-to-end with `cast` against a local deployment (register → fund → 1 attestation → 2nd attestation → auto-release, escrow balance exactly 0 after). |
-| `DisasterOracle` contract + interface | **Real.** Deployed and callable; the only privileged address in the whole protocol, and it can only flip a declaration flag. |
-| Chainlink CRE workflow reading a live IMD/NDMA feed | **Simulated, clearly labeled.** `scripts/simulate-cre.ts` fetches the same JSON shape a CRE HTTP-fetch step would (`scripts/mock-declaration.json` or a real `DECLARATION_ENDPOINT_URL`) and signs the identical `setDeclaration` call a real CRE forwarder would make. Requesting Chainlink CRE Early Access is a manual step (see below) — if it lands, only the forwarder address changes; the contract interface doesn't. |
-| GPS + photo delivery evidence | **Simulated, clearly labeled.** The frontend's attest action generates a mock evidence JSON (fake lat/lng + timestamp), hashes it with a real `keccak256`, submits the real hash on-chain, and keeps the file in `localStorage`. The hash is real; the file behind it is not IPFS-pinned (explicitly deferred, idea.md §8.6). |
-| ENS identity | **Real, testnet-only.** The frontend resolves live ENS via wagmi `useEnsName`/`useEnsAddress` pinned to Ethereum Sepolia. Registering the actual `.eth` name + subname records for the 5 demo wallets is a manual step (below) — until then, names fall back to `frontend/lib/parties.ts` with an "unverified" badge on anything that resolves to neither. |
-| The Graph indexing | **Real schema and mappings**, builds clean to WASM. Deploying to Subgraph Studio requires a (free) Studio account — manual step below. |
-| On-chain deployment | **Not yet deployed** to Base Sepolia. The deploy script is tested and working against a local Anvil fork; it needs funded wallets to run against the real testnet. |
+| Escrow state machine — quorum logic, freeze/thaw, refunds | **Real.** 33 tests cover every money path; full flow verified end-to-end on-chain. |
+| `DisasterOracle` | **Real, deployed.** The only privileged address in the whole protocol — and all it can do is flip a declaration flag. |
+| Chainlink CRE disaster feed | **Simulated, clearly labeled.** `scripts/simulate-cre.ts` submits the exact `setDeclaration` call a real CRE forwarder would make. Swapping in live CRE only changes the forwarder address — the contract interface doesn't move. |
+| GPS + photo delivery evidence | **Simulated, clearly labeled.** A mock evidence payload gets a real `keccak256` hash submitted on-chain; the file itself isn't IPFS-pinned yet. |
+| ENS identity | **Real, testnet.** Live ENS resolution via wagmi on Ethereum Sepolia, with an "unverified" badge as fallback. |
+| The Graph | **Real**, deployed to Subgraph Studio. |
 
-## Manual steps (that's on you)
-
-These need your own accounts, wallets, or a captcha a human has to click —
-nothing here is a code gap, it's a credentials/access gap:
-
-1. **Fund the 5 demo wallets.** Keys are in `scripts/wallets.json` (gitignored) and mirrored in `.env` (also gitignored). Send Base Sepolia ETH to all 5 addresses (funder/ngo/volunteer/camp all send txs), and Base Sepolia USDC (Circle faucet) to the funder. If the USDC faucet is dead, set `USE_MOCK_USDC=true` in `.env` and the deploy script mints `MockUSDC` instead.
-2. **Deploy the contracts:** `cd contracts && forge script script/Deploy.s.sol:Deploy --rpc-url $BASE_SEPOLIA_RPC_URL --broadcast --verify`. Copy the three printed addresses into `.env` (`DDRP_ESCROW_ADDRESS`, `DISASTER_ORACLE_ADDRESS`, `USDC_ADDRESS`) and `frontend/.env.local` (`NEXT_PUBLIC_*` equivalents).
-3. **Request Chainlink CRE Early Access** (`cre account access` or app.chain.link/cre/request-access) if you want the real workflow instead of the fallback simulation. Confirm Base Sepolia is a supported write target before investing more than the todo's half-day timebox.
-4. **Register one ENS name on Ethereum Sepolia** (app.ens.domains, faucet ETH from a Sepolia faucet) and set subname address + reverse records for the 5 demo wallets (`funder.<name>.eth`, etc.). Update `frontend/lib/parties.ts`'s `ensSubname` fields to match.
-5. **Deploy the subgraph:** create a (free) Subgraph Studio project, `graph auth`, fill in the real contract addresses + deploy block in `subgraph/subgraph.yaml`, then `npm run deploy` from `subgraph/`. Put the Studio query URL into `.env` / `frontend/.env.local` as `NEXT_PUBLIC_SUBGRAPH_URL`.
-6. **Get a free WalletConnect Cloud project ID** for `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (RainbowKit works with injected wallets like MetaMask without it, but multi-wallet support needs it).
-7. **Deploy the frontend to Vercel** (`cd frontend && vercel`), wiring the same env vars.
-8. **Run the seed script** (`cd scripts && npm run seed`) once addresses are live, so the dashboard opens with 1 ROUTINE + 1 GATED commitment instead of a blank screen.
-
-## Local dev / verification already done
+## Try it
 
 ```bash
 # Contracts
@@ -85,47 +113,47 @@ cd contracts && forge test        # 33/33 passing
 cd contracts && forge build       # compiles clean (via-ir)
 
 # Subgraph
-cd subgraph && npm run codegen && npm run build   # compiles clean to WASM
+cd subgraph && npm run codegen && npm run build
 
 # Frontend
-cd frontend && npm run build && npm run lint      # clean
+cd frontend && npm run build && npm run lint
 ```
 
-The full ROUTINE flow (register → approve+fund → 1 attestation → 2nd
-attestation → auto-release, escrow balance exactly 0 after) and the GATED
-flow (register → fund → poke fails pre-declaration → oracle flips → poke
-opens the round → 2 attestations → release) were both smoke-tested end to
-end against a local Anvil deployment with `cast` before any frontend code
-was written, per the todo's own build order.
+Or just open the [live demo](https://ddrp-verified-relief-escrow.vercel.app) — the dashboard shows
+one `ROUTINE` and one `DECLARATION_GATED` commitment seeded on Base Sepolia.
 
-## Demo click-checklist (dry-run before presenting)
+## Demo walkthrough
 
-Four browser profiles: **funder / NGO / volunteer / camp** — the NGO must
-visibly not hold an attestor key. GATED leads (it's the "remove the
-blockchain" survivor); ROUTINE closes as the year-round on-ramp.
+Four wallet roles: **funder / NGO / volunteer / camp** — notice the NGO
+never holds an attestor key.
 
-1. Open the GATED commitment, stuck in `AwaitingDeclaration`. "The funder approved this before the flood; nobody can open it early." Click Poke → reverts (declaration not active yet).
-2. Run `scripts/simulate-cre.ts` (or the real CRE workflow) to flip the declaration. Click Poke again → round opens, `RoundOpened` carries the declaration hash.
-3. Volunteer profile: attest with a mock evidence note → tx → detail page shows 1/2 live.
-4. Camp profile: attest → **release fires in the same tx** → payee balance jump, visible on BaseScan.
-5. Open the Graph Studio playground, run the audit query against a settlement from *before* the live demo (indexing lag shouldn't stall the beat) — "independently verify the money trail; no party in this flow runs this database."
-6. Show the ROUTINE commitment: same rails, no declaration needed. "This runs every pre-monsoon season, so the rails are proven before the disaster."
-7. Funder profile: point out the two funding txs already in their wallet history (`approve`, then `fund`) — never a single one-click deposit.
+1. Open the **gated** commitment, stuck in `AwaitingDeclaration`. The funder
+   approved this before the flood; nobody can open it early.
+2. Flip the disaster declaration (`scripts/simulate-cre.ts`, or a real CRE
+   workflow) → the round opens, carrying the declaration hash on-chain.
+3. **Volunteer** attests with delivery evidence → 1 of 2.
+4. **Camp** attests → release fires in the *same transaction* → payee
+   balance moves, visible on BaseScan.
+5. Open the Graph Studio playground and independently verify a settlement —
+   no party in this flow runs that database.
+6. Point at the **routine** commitment: same rails, no disaster needed —
+   proof the system works every season, not just in an emergency.
 
-## Explicitly not built (YAGNI, on the record)
+## Deliberately not built
 
-Milestone/tranche releases, partial delivery, IPFS evidence storage, EAS
-attestations, real mainnet ENS purchase, any admin/override key, on-chain
-party registry, automated browser E2E tests (a written checklist substitutes).
-Full list and rationale: `idea.md` §8.6.
+Milestone/tranche releases, partial delivery, IPFS evidence pinning, EAS
+attestations, an on-chain party registry, any admin override key,
+attestor-collusion resistance beyond funder approval of the attestor set at
+registration. Keeping the surface area small is the point — every one of
+those adds a party you'd have to trust, or a v2 problem (stake/slash,
+tranches) that doesn't change the core release logic.
 
-## Failure criterion (stated honestly, idea.md §6)
+## The honest failure case
 
-This design assumes a genuine multi-party trust conflict (funder vs. NGO vs.
-attestors) that a single Web2 database can't resolve. If a real pilot NGO's
-actual complaint turns out to be donor paperwork burden rather than
-release-authority disputes, that assumption doesn't hold at the scale of one
-NGO's own procurement — the idea would need testing at a genuine
-multi-NGO/multi-funder scale to prove the thesis. This hasn't been tested
-against a real NGO yet; that verification is explicitly out of scope for
-the hackathon build.
+This design bets on a real, structural trust conflict between funder, NGO,
+and attestors that no single database can resolve. If it turns out an NGO's
+actual pain point is donor paperwork rather than release-authority disputes,
+that bet doesn't pay off at the scale of one NGO's own procurement — the
+idea needs a genuine multi-NGO, multi-funder pilot to prove out. That pilot
+hasn't happened yet; this build proves the rails work, not that the market
+does.

@@ -29,3 +29,11 @@ subgraph/generated/
 .vscode/
 .idea/
 .gstack/
+
+submission.md
+
+# internal planning docs — not part of the public-facing repo
+idea.md
+next-steps.md
+design.md
+todo.md
