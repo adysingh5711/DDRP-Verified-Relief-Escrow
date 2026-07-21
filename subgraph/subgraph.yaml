@@ -6,9 +6,9 @@ dataSources:
     name: DDRPEscrow
     network: base-sepolia
     source:
-      address: "0xe6c7E14CC0746dc72ba4F0494f4870ba87F8b5da" # REPLACE after Phase 1 deploy
+      address: "0x208d55C8a2843a5001fd0834084482c7b60C1DB5"
       abi: DDRPEscrow
-      startBlock: 44185411 # REPLACE with the escrow's deploy block
+      startBlock: 44423414
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -42,9 +42,9 @@ dataSources:
     name: DisasterOracle
     network: base-sepolia
     source:
-      address: "0x2Abab414Ff2ECE486F654F3E564c20E8d1cca1eE" # REPLACE after Phase 1 deploy
+      address: "0x547ee72D19C51786E6318d48a0cbF81D02Ddf260"
       abi: DisasterOracle
-      startBlock: 44185411 # REPLACE with the oracle's deploy block
+      startBlock: 44423414
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7

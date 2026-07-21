@@ -73,6 +73,8 @@ export function ActionPanel({
   const { address } = useAccount();
   const [evidenceNote, setEvidenceNote] = useState("");
 
+  const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+  const isOpenToFund = c.funder.toLowerCase() === ZERO_ADDRESS;
   const isFunder = address?.toLowerCase() === c.funder.toLowerCase();
   const isNgo = address?.toLowerCase() === c.ngo.toLowerCase();
   const isVolunteer = address?.toLowerCase() === c.volunteer.toLowerCase();
@@ -120,7 +122,7 @@ export function ActionPanel({
 
   const actions: React.ReactNode[] = [];
 
-  if (c.state === "Registered" && isFunder) {
+  if (c.state === "Registered" && (isFunder || isOpenToFund)) {
     if (needsApproval) {
       actions.push(
         <Button
@@ -143,7 +145,7 @@ export function ActionPanel({
           pending={fund.pending}
           onClick={() => fund.writeContract({ ...ddrpEscrowConfig, functionName: "fund", args: [BigInt(id)] }, { onSuccess: onDone })}
         >
-          2. Fund commitment
+          {isOpenToFund ? "Fund this cause (open to anyone)" : "2. Fund commitment"}
         </Button>
       );
     }

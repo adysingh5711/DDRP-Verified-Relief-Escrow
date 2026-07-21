@@ -4,7 +4,7 @@
   "scripts": {
     "codegen": "graph codegen",
     "build": "graph build",
-    "deploy": "graph deploy ddrp-v2 --node https://api.studio.thegraph.com/deploy/"
+    "deploy": "graph deploy ddrp --node https://api.studio.thegraph.com/deploy/"
   },
   "dependencies": {
     "@graphprotocol/graph-cli": "^0.97.1",

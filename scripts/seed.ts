@@ -50,14 +50,20 @@ async function main() {
   const REQUIRED_MASK = 3; // volunteer + camp
   const THRESHOLD = 2;
 
-  async function register(ctype: 0 | 1, oracle: `0x${string}`, regionId: `0x${string}`, termsHash: `0x${string}`) {
+  async function register(
+    ctype: 0 | 1,
+    oracle: `0x${string}`,
+    regionId: `0x${string}`,
+    termsHash: `0x${string}`,
+    funderAddress: `0x${string}` = funder.address
+  ) {
     const hash = await deployerClient.writeContract({
       address: escrowAddress,
       abi: ddrpEscrowAbi,
       functionName: "register",
       args: [
         {
-          funder: funder.address,
+          funder: funderAddress,
           ngo: wallets.ngo.address,
           payee: wallets.ngo.address,
           volunteer: wallets.volunteer.address,
@@ -110,7 +116,19 @@ async function main() {
   await register(1, oracleAddress, regionIdHash("IN-TG-warangal"), keccak256(stringToHex("500 relief kits to Relief NGO for Camp 12, flood response")));
   await fund();
 
-  console.log("seed complete: 1 ROUTINE + 1 GATED commitment registered and funded");
+  // Open commitment: funder left as the zero address, so whoever funds it
+  // first on the frontend becomes the funder of record — demos anonymous,
+  // individual-capacity support without pre-registering that wallet.
+  await register(
+    0,
+    "0x0000000000000000000000000000000000000000",
+    regionIdHash("IN-KL-wayanad"),
+    keccak256(stringToHex("200 relief kits to Relief NGO, open community fund")),
+    "0x0000000000000000000000000000000000000000"
+  );
+  console.log("seeded 1 OPEN commitment (unfunded) — fund it from any wallet in the frontend to claim it as funder");
+
+  console.log("seed complete: 1 ROUTINE + 1 GATED (funded) + 1 OPEN (unfunded) commitment registered");
 }
 
 main().catch((err) => {

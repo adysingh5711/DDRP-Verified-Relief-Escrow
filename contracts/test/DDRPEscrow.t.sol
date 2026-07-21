@@ -154,6 +154,58 @@ contract DDRPEscrowTest is Test {
         escrow.fund(id);
     }
 
+    function test_openCommitmentFundedByStrangerBecomesFunder() public {
+        DDRPEscrow.RegisterParams memory p = _params(DDRPEscrow.CType.ROUTINE, address(0), 3, 2);
+        p.funder = address(0);
+        uint256 id = escrow.register(p);
+
+        token.mint(stranger, amount);
+        vm.prank(stranger);
+        token.approve(address(escrow), amount);
+        vm.prank(stranger);
+        escrow.fund(id);
+
+        assertEq(_snap(id).funder, stranger);
+        assertEq(uint8(_snap(id).state), uint8(DDRPEscrow.State.Open));
+    }
+
+    function test_openCommitmentSecondFunderRejectedAfterFirstClaims() public {
+        DDRPEscrow.RegisterParams memory p = _params(DDRPEscrow.CType.ROUTINE, address(0), 3, 2);
+        p.funder = address(0);
+        uint256 id = escrow.register(p);
+
+        token.mint(stranger, amount);
+        vm.prank(stranger);
+        token.approve(address(escrow), amount);
+        vm.prank(stranger);
+        escrow.fund(id);
+
+        // funder slot is now claimed by `stranger`, so anyone else hits
+        // NotFunder same as on a normally-registered commitment
+        vm.prank(funder);
+        token.approve(address(escrow), amount);
+        vm.prank(funder);
+        vm.expectRevert(DDRPEscrow.NotFunder.selector);
+        escrow.fund(id);
+    }
+
+    function test_openCommitmentFunderCanReclaimAfterDeadline() public {
+        DDRPEscrow.RegisterParams memory p = _params(DDRPEscrow.CType.ROUTINE, address(0), 3, 2);
+        p.funder = address(0);
+        uint256 id = escrow.register(p);
+
+        token.mint(stranger, amount);
+        vm.prank(stranger);
+        token.approve(address(escrow), amount);
+        vm.prank(stranger);
+        escrow.fund(id);
+
+        vm.warp(block.timestamp + DURATION + 1);
+        vm.prank(stranger);
+        escrow.reclaim(id);
+        assertEq(token.balanceOf(stranger), amount);
+    }
+
     function test_doubleFundReverts() public {
         uint256 id = _registerRoutine();
         _fund(id);

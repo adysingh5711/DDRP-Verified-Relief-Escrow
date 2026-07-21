@@ -47,6 +47,10 @@ export function handleCommitmentRegistered(event: CommitmentRegistered): void {
 
 export function handleFunded(event: Funded): void {
   let c = loadCommitment(event.params.id);
+  // Backfills the real funder for open commitments (registered with
+  // funder == address(0)); a no-op for pre-named funders since only the
+  // matching address could have gotten this far.
+  c.funder = event.transaction.from;
   c.fundedAt = event.block.timestamp;
   if (c.ctype == "ROUTINE") {
     c.state = "Open";

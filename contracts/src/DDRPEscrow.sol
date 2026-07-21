@@ -143,9 +143,17 @@ contract DDRPEscrow {
     }
 
     /// @dev Funding IS the funder's approval of the attestor set + quorum policy.
+    /// Registering with funder == address(0) makes the commitment open: the
+    /// first caller to fund it becomes the funder of record (and inherits
+    /// freeze/cancel/reclaim rights) — lets an individual support the cause
+    /// without being named at registration time.
     function fund(uint256 id) external {
         Commitment storage c = commitments[id];
-        if (msg.sender != c.funder) revert NotFunder();
+        if (c.funder == address(0)) {
+            c.funder = msg.sender;
+        } else if (msg.sender != c.funder) {
+            revert NotFunder();
+        }
         if (c.state != State.Registered) revert WrongState();
 
         c.token.safeTransferFrom(msg.sender, address(this), c.amount);
