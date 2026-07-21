@@ -1,24 +1,35 @@
 type Commitment @entity(immutable: false) {
   id: ID! # commitmentId
-  funder: Bytes!
+  funder: Bytes! # first contributor of the current round, display-only — no special rights; zero until the round's first Contributed event
   ngo: Bytes!
   payee: Bytes!
   ctype: String! # ROUTINE | DECLARATION_GATED
   state: String! # Registered | AwaitingDeclaration | Open | Released | Frozen | Refunded
-  amount: BigInt!
+  round: BigInt! # current round index, starts at 0, increments on every release
+  amount: BigInt! # funding target, reused every round
+  raised: BigInt! # contributed so far in the current round, toward `amount`
+  totalContributed: BigInt! # lifetime sum of every contribution ever made, across all rounds
+  totalReleased: BigInt! # lifetime sum actually released to payee, across all rounds
   regionId: Bytes!
   termsHash: Bytes!
   requiredMask: Int!
   threshold: Int!
   duration: BigInt!
+  registeredAt: BigInt! # start-of-round timestamp; reset when a new round begins
+  fundingWindow: BigInt! # max time to reach `amount` before anyone can abandonIfUnderfunded
   fundedAt: BigInt
   openedAt: BigInt
   deadline: BigInt # openedAt + duration; recomputed on Resumed/thaw so a
-  # stale deadline never misleads the funder's reclaim timing (#10)
+  # stale deadline never misleads a contributor's reclaim timing (#10)
   frozenAt: BigInt
   declarationHash: Bytes # set on RoundOpened, GATED only
+  refundKind: String # EXPIRED | DECLARATION_EXPIRED | CANCELLED | UNDERFUNDED — set on Refunded;
+  # marks the refund pool as available, not that every contributor has been paid — see Withdrawal
+  refundedAt: BigInt
   attestations: [Attestation!]! @derivedFrom(field: "commitment")
-  settlement: Settlement
+  contributions: [Contribution!]! @derivedFrom(field: "commitment")
+  withdrawals: [Withdrawal!]! @derivedFrom(field: "commitment")
+  settlements: [Settlement!]! @derivedFrom(field: "commitment") # one per round released — a commitment isn't one-shot
 }
 
 type Attestation @entity(immutable: true) {
@@ -30,10 +41,44 @@ type Attestation @entity(immutable: true) {
   txHash: Bytes!
 }
 
-type Settlement @entity(immutable: true) {
-  id: ID! # commitmentId
+# One row per Contributed event (append-only donation feed) — a contributor
+# can appear multiple times if they contribute in more than one transaction,
+# or across different rounds.
+type Contribution @entity(immutable: true) {
+  id: ID! # commitmentId-txHash-logIndex
   commitment: Commitment!
-  kind: String! # RELEASED | EXPIRED | DECLARATION_EXPIRED | CANCELLED
+  round: BigInt!
+  contributor: Bytes!
+  amount: BigInt!
+  raisedAfter: BigInt!
+  timestamp: BigInt!
+  txHash: Bytes!
+}
+
+# One row per contributor per commitment — withdrawContribution() pays out a
+# contributor's full accumulated balance in one call, and a refunded round
+# never auto-reopens, so at most one Withdrawal per (commitment, contributor)
+# pair over the commitment's whole lifetime.
+type Withdrawal @entity(immutable: true) {
+  id: ID! # commitmentId-contributor
+  commitment: Commitment!
+  round: BigInt!
+  contributor: Bytes!
+  amount: BigInt!
+  timestamp: BigInt!
+  txHash: Bytes!
+}
+
+# One row per round that actually released — a commitment can have many,
+# since release reopens it for another round rather than ending it. A
+# refund is a pool becoming withdrawable (Commitment.refundKind/.refundedAt),
+# not a Settlement, since any number of contributors pull their own share
+# via Withdrawal instead of one lump payment.
+type Settlement @entity(immutable: true) {
+  id: ID! # commitmentId-round
+  commitment: Commitment!
+  round: BigInt!
+  kind: String! # RELEASED
   to: Bytes!
   amount: BigInt!
   timestamp: BigInt!

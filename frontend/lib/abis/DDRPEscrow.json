@@ -27,6 +27,19 @@
   },
   {
     "type": "function",
+    "name": "abandonIfUnderfunded",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "attest",
     "inputs": [
       {
@@ -173,7 +186,7 @@
         "internalType": "uint8"
       },
       {
-        "name": "funderResume",
+        "name": "contributorResume",
         "type": "bool",
         "internalType": "bool"
       },
@@ -183,7 +196,7 @@
         "internalType": "bool"
       },
       {
-        "name": "funderCancel",
+        "name": "contributorCancel",
         "type": "bool",
         "internalType": "bool"
       },
@@ -191,16 +204,51 @@
         "name": "ngoCancel",
         "type": "bool",
         "internalType": "bool"
+      },
+      {
+        "name": "raised",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "registeredAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "fundingWindow",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "totalContributed",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalReleased",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "round",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "freeze",
+    "name": "contribute",
     "inputs": [
       {
         "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "amount",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -210,7 +258,36 @@
   },
   {
     "type": "function",
-    "name": "fund",
+    "name": "contributions",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "freeze",
     "inputs": [
       {
         "name": "id",
@@ -269,11 +346,6 @@
         "type": "tuple",
         "internalType": "struct DDRPEscrow.RegisterParams",
         "components": [
-          {
-            "name": "funder",
-            "type": "address",
-            "internalType": "address"
-          },
           {
             "name": "ngo",
             "type": "address",
@@ -340,6 +412,11 @@
             "internalType": "uint64"
           },
           {
+            "name": "fundingWindow",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
             "name": "requiredMask",
             "type": "uint8",
             "internalType": "uint8"
@@ -388,6 +465,19 @@
     "stateMutability": "nonpayable"
   },
   {
+    "type": "function",
+    "name": "withdrawContribution",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
     "type": "event",
     "name": "Attested",
     "inputs": [
@@ -423,12 +513,6 @@
         "internalType": "uint256"
       },
       {
-        "name": "funder",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
         "name": "ngo",
         "type": "address",
         "indexed": true,
@@ -454,6 +538,37 @@
       },
       {
         "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Contributed",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "contributor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "raised",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -510,12 +625,6 @@
         "internalType": "uint256"
       },
       {
-        "name": "funder",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
         "name": "amount",
         "type": "uint256",
         "indexed": false,
@@ -570,6 +679,25 @@
   },
   {
     "type": "event",
+    "name": "RoundAdvanced",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "round",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "RoundOpened",
     "inputs": [
       {
@@ -588,6 +716,31 @@
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "Withdrawn",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "contributor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
     "name": "AlreadyAttested",
     "inputs": []
@@ -600,6 +753,11 @@
   {
     "type": "error",
     "name": "BadQuorumPolicy",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ContributorCannotBeAttestor",
     "inputs": []
   },
   {
@@ -624,17 +782,27 @@
   },
   {
     "type": "error",
+    "name": "FundingWindowNotElapsed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidContribution",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NotAttestor",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "NotFunder",
+    "name": "NotContributorOrNgo",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "NotFunderOrNgo",
+    "name": "NothingToWithdraw",
     "inputs": []
   },
   {

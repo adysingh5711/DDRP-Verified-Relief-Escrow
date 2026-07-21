@@ -13,19 +13,22 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
  * "unverified" badge only when neither resolves — never an invented name.
  */
 export function AddressLabel({ address }: { address?: string | null }) {
-  const isOpen = address?.toLowerCase() === ZERO_ADDRESS;
+  // `funder` is display-only (the first contributor) and starts zeroed —
+  // every commitment is pooled/permissionless funding, so this isn't a
+  // special case, just "nobody has contributed yet".
+  const isUncontributed = address?.toLowerCase() === ZERO_ADDRESS;
   const { data: ensName } = useEnsName({
     address: address as `0x${string}` | undefined,
     chainId: sepolia.id,
-    query: { enabled: Boolean(address) && !isOpen },
+    query: { enabled: Boolean(address) && !isUncontributed },
   });
   const party = partyFor(address);
   const name = ensName ?? party?.name;
 
-  if (isOpen) {
+  if (isUncontributed) {
     return (
       <span className="inline-flex items-center gap-1.5">
-        <span className="text-sm italic text-muted">open — anyone can fund</span>
+        <span className="text-sm italic text-muted">no contributions yet</span>
       </span>
     );
   }

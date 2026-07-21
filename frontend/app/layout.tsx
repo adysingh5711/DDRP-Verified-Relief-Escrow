@@ -48,6 +48,9 @@ export default function RootLayout({
                 <Link href="/dashboard" className="text-sm text-muted transition-colors hover:text-foreground">
                   Dashboard
                 </Link>
+                <Link href="/create" className="text-sm text-muted transition-colors hover:text-foreground">
+                  Create commitment
+                </Link>
                 <ConnectButton />
               </div>
             </div>

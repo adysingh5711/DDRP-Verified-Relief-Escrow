@@ -1,30 +1,44 @@
 export type SubgraphCommitment = {
   id: string;
-  funder: string;
+  funder: string; // first contributor of the current round, display-only
   ngo: string;
   payee: string;
   ctype: string;
   state: string;
-  amount: string;
+  round: string; // current round index, starts at 0, increments on every release
+  amount: string; // funding target, reused every round
+  raised: string; // contributed so far in the current round
+  totalContributed: string; // lifetime sum of every contribution ever made, across all rounds
+  totalReleased: string; // lifetime sum actually released to payee, across all rounds
   regionId: string;
   termsHash: string;
   requiredMask: number;
   threshold: number;
   duration: string;
+  registeredAt: string;
+  fundingWindow: string;
   fundedAt: string | null;
   openedAt: string | null;
   deadline: string | null;
   frozenAt: string | null;
   declarationHash: string | null;
+  refundKind: string | null;
+  refundedAt: string | null;
   attestations: { attestor: string; evidenceHash: string; timestamp: string; txHash: string }[];
-  settlement: { kind: string; to: string; amount: string; timestamp: string; txHash: string } | null;
+  contributions: { round: string; contributor: string; amount: string; raisedAfter: string; timestamp: string; txHash: string }[];
+  withdrawals: { round: string; contributor: string; amount: string; timestamp: string; txHash: string }[];
+  // one per round released — a commitment isn't one-shot, so this can have more than one entry
+  settlements: { round: string; kind: string; to: string; amount: string; timestamp: string; txHash: string }[];
 };
 
 const COMMITMENT_FIELDS = `
-  id funder ngo payee ctype state amount regionId termsHash
-  requiredMask threshold duration fundedAt openedAt deadline frozenAt declarationHash
+  id funder ngo payee ctype state round amount raised totalContributed totalReleased regionId termsHash
+  requiredMask threshold duration registeredAt fundingWindow
+  fundedAt openedAt deadline frozenAt declarationHash refundKind refundedAt
   attestations { attestor evidenceHash timestamp txHash }
-  settlement { kind to amount timestamp txHash }
+  contributions(orderBy: timestamp) { round contributor amount raisedAfter timestamp txHash }
+  withdrawals(orderBy: timestamp) { round contributor amount timestamp txHash }
+  settlements(orderBy: timestamp) { round kind to amount timestamp txHash }
 `;
 
 async function querySubgraph<T>(query: string, variables?: Record<string, unknown>): Promise<T> {

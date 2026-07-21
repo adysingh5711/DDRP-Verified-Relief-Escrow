@@ -5,7 +5,7 @@ import { useReadContract, useWatchContractEvent } from "wagmi";
 import { ddrpEscrowConfig, CTYPE_NAMES } from "@/lib/contracts";
 
 export type LiveCommitment = {
-  funder: string;
+  funder: string; // first contributor, display-only — no special rights
   ngo: string;
   payee: string;
   volunteer: string;
@@ -13,7 +13,7 @@ export type LiveCommitment = {
   oracle: string;
   ctype: (typeof CTYPE_NAMES)[number];
   regionId: `0x${string}`;
-  amount: bigint;
+  amount: bigint; // funding target
   token: string;
   termsHash: `0x${string}`;
   duration: bigint;
@@ -26,10 +26,16 @@ export type LiveCommitment = {
   attestMask: number;
   requiredMask: number;
   threshold: number;
-  funderResume: boolean;
+  contributorResume: boolean;
   ngoResume: boolean;
-  funderCancel: boolean;
+  contributorCancel: boolean;
   ngoCancel: boolean;
+  raised: bigint; // contributed so far in the current round, toward `amount`
+  registeredAt: bigint; // start-of-round timestamp; reset when a new round begins
+  fundingWindow: bigint; // max time to reach `amount` before anyone can abandonIfUnderfunded
+  totalContributed: bigint; // lifetime sum of every contribution ever made, across all rounds
+  totalReleased: bigint; // lifetime sum actually released to payee, across all rounds
+  round: bigint; // current round index, starts at 0, increments on every release
 };
 
 const STATE_NAMES: LiveCommitment["state"][] = [
@@ -41,9 +47,12 @@ const STATE_NAMES: LiveCommitment["state"][] = [
   "Refunded",
 ];
 
-// commitments(id) returns the struct's 25 fields as a positional tuple —
+// commitments(id) returns the struct's 31 fields as a positional tuple —
 // this is the one place that ordering is decoded into a named shape the
-// rest of the UI reads.
+// rest of the UI reads. raised/registeredAt/fundingWindow/totalContributed/
+// totalReleased/round are appended at the end (not inlined next to their
+// logical neighbors) so this tuple never has to be reindexed if the
+// contract grows another trailing field.
 function toLiveCommitment(tuple: readonly unknown[]): LiveCommitment {
   const t = tuple as readonly [
     string, string, string, string, string, string,
@@ -51,6 +60,7 @@ function toLiveCommitment(tuple: readonly unknown[]): LiveCommitment {
     bigint, bigint, bigint, bigint, bigint, bigint,
     number, number, number, number,
     boolean, boolean, boolean, boolean,
+    bigint, bigint, bigint, bigint, bigint, bigint,
   ];
   return {
     funder: t[0],
@@ -74,10 +84,16 @@ function toLiveCommitment(tuple: readonly unknown[]): LiveCommitment {
     attestMask: t[18],
     requiredMask: t[19],
     threshold: t[20],
-    funderResume: t[21],
+    contributorResume: t[21],
     ngoResume: t[22],
-    funderCancel: t[23],
+    contributorCancel: t[23],
     ngoCancel: t[24],
+    raised: t[25],
+    registeredAt: t[26],
+    fundingWindow: t[27],
+    totalContributed: t[28],
+    totalReleased: t[29],
+    round: t[30],
   };
 }
 

@@ -61,9 +61,17 @@ export function LifecycleTimeline({ commitment: c }: { commitment: SubgraphCommi
         }
       />
       <Milestone
-        done={Boolean(c.settlement)}
-        label={c.settlement ? `Settled — ${c.settlement.kind.toLowerCase().replace("_", " ")}` : "Settled"}
-        detail={c.settlement ? formatTimestamp(c.settlement.timestamp) : "pending"}
+        done={c.settlements.length > 0}
+        label={
+          c.settlements.length > 0
+            ? `Settled (round ${c.round}) — ${c.settlements[c.settlements.length - 1].kind.toLowerCase().replace("_", " ")}`
+            : "Settled"
+        }
+        detail={
+          c.settlements.length > 0
+            ? `${formatTimestamp(c.settlements[c.settlements.length - 1].timestamp)} · ${c.settlements.length} round${c.settlements.length === 1 ? "" : "s"} settled lifetime`
+            : "pending"
+        }
       />
     </ul>
   );

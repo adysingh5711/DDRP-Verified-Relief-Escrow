@@ -26,11 +26,26 @@ export default function CommitmentDetailPage() {
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <div className="text-xs uppercase tracking-wide text-muted">
-            {commitment.ctype === "DECLARATION_GATED" ? "Declaration-gated" : "Routine"} · commitment #{id}
+            {commitment.ctype === "DECLARATION_GATED" ? "Declaration-gated" : "Routine"} · commitment #{id} · round{" "}
+            {commitment.round.toString()}
           </div>
-          <div className="mt-1 font-mono text-2xl">${formatUSDC(commitment.amount)}</div>
+          <div className="mt-1 font-mono text-2xl">
+            ${formatUSDC(commitment.raised)} <span className="text-base text-muted">/ ${formatUSDC(commitment.amount)} this round</span>
+          </div>
+          <div className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-border">
+            <div
+              className="h-full rounded-full bg-accent"
+              style={{ width: `${commitment.amount === 0n ? 0 : Math.min(100, Number((commitment.raised * 100n) / commitment.amount))}%` }}
+            />
+          </div>
         </div>
-        <StateBadge state={commitment.state} />
+        <div className="text-right">
+          <StateBadge state={commitment.state} />
+          <div className="mt-2 text-xs text-muted">
+            <div>${formatUSDC(commitment.totalContributed)} contributed lifetime</div>
+            <div>${formatUSDC(commitment.totalReleased)} delivered lifetime</div>
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
@@ -114,7 +129,9 @@ export default function CommitmentDetailPage() {
       <p className="mt-6 text-xs text-muted">
         This page reads live chain state directly (wagmi <code className="font-mono">useReadContract</code> +{" "}
         <code className="font-mono">useWatchContractEvent</code>) so state flips land in the same block — the
-        dashboard and audit view read the subgraph instead.
+        dashboard and audit view read the subgraph instead. A release reopens this commitment for another round
+        rather than ending it, so <code className="font-mono">state</code> cycles back to Registered right after —
+        the lifetime totals above and the settlement history on the dashboard are what persist.
       </p>
     </div>
   );

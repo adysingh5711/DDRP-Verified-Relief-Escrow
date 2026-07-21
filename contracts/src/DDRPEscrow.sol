@@ -12,8 +12,32 @@ interface IDisasterOracle {
 /// @notice Single immutable escrow. No owner, no admin key, no upgrade path.
 /// The only privileged address anywhere in the protocol is the CRE forwarder
 /// on DisasterOracle, and it can only flip a declaration flag — never move
-/// funds. Every fund movement in this contract happens in exactly two
-/// places: `_release` and `_refund`.
+/// funds. Every fund movement in this contract happens in exactly three
+/// places: `_release`, `contribute` (inbound), and `withdrawContribution`
+/// (outbound, pull-based).
+///
+/// Funding is pooled and permissionless: anyone can call `contribute` on any
+/// `Registered` commitment, in any amount up to the remaining gap, without
+/// being named anywhere at registration. `Commitment.funder` only records
+/// the first contributor of the current round for display — it carries no
+/// special rights.
+///
+/// A commitment isn't one-shot: a disaster's need doesn't end after one
+/// verified delivery. Releasing funds against a met quorum reopens the
+/// commitment for another round (`round` increments, `raised` resets to
+/// zero) instead of terminating it, so the same commitment can keep
+/// delivering relief for as long as people keep contributing to it.
+/// `totalContributed`/`totalReleased` track the lifetime totals across every
+/// round; `raised`/`amount` track progress on the round in flight.
+///
+/// Refunds (cancel/expire/underfunded) end that round for good — no
+/// auto-reopen — and never push a single lump payment; they flip the
+/// commitment to `Refunded` and each contributor pulls their own share via
+/// `withdrawContribution`, so a refund can never fail (or run out of gas)
+/// because of how many people chipped in. Contributions are tracked
+/// per-round specifically so a contributor from an already-released round
+/// can never withdraw against a later round's refund — that money already
+/// left the building.
 contract DDRPEscrow {
     using SafeERC20 for IERC20;
 
@@ -37,7 +61,7 @@ contract DDRPEscrow {
     uint8 public constant CAMP_BIT = 2; // bit1
 
     struct Commitment {
-        address funder;
+        address funder; // first contributor of the current round, display-only — no special rights
         address ngo;
         address payee; // ngo or supplier
         address volunteer;
@@ -45,7 +69,7 @@ contract DDRPEscrow {
         address oracle; // D10: per-commitment DisasterOracle; zero for ROUTINE
         CType ctype;
         bytes32 regionId;
-        uint256 amount;
+        uint256 amount; // funding target, reused every round
         IERC20 token;
         bytes32 termsHash;
         uint64 duration; // deadline = openedAt + duration
@@ -55,17 +79,25 @@ contract DDRPEscrow {
         uint64 openedAt;
         uint64 frozenAt;
         State state;
-        uint8 attestMask; // D9: humans only
+        uint8 attestMask; // D9: humans only — reset every round
         uint8 requiredMask; // D2: attestors that MUST sign
         uint8 threshold; // D2: total attestations needed
-        bool funderResume;
+        bool contributorResume;
         bool ngoResume;
-        bool funderCancel;
+        bool contributorCancel;
         bool ngoCancel;
+        // Appended after the fields above (rather than inlined next to their
+        // logical neighbors) so the tuple indices the frontend/subgraph
+        // already decode positionally never shift.
+        uint256 raised; // contributed so far in the current round, toward `amount`
+        uint64 registeredAt; // start-of-round timestamp; reset when a new round begins
+        uint64 fundingWindow; // max time to reach `amount` before anyone can abandonIfUnderfunded
+        uint256 totalContributed; // lifetime sum of every contribution ever made, across all rounds
+        uint256 totalReleased; // lifetime sum actually released to payee, across all rounds
+        uint256 round; // current round index, starts at 0, increments on every release
     }
 
     struct RegisterParams {
-        address funder;
         address ngo;
         address payee;
         address volunteer;
@@ -79,26 +111,34 @@ contract DDRPEscrow {
         uint64 duration;
         uint64 declarationWindow;
         uint64 freezeWindow;
+        uint64 fundingWindow;
         uint8 requiredMask;
         uint8 threshold;
     }
 
     uint256 public nextId;
     mapping(uint256 => Commitment) public commitments;
+    // id => round => contributor => amount. Scoped by round so a contributor
+    // from an already-released round is never mistaken for a contributor to
+    // the live round (freeze/cancel rights) and can never withdraw against a
+    // later round's refund (money-safety — see contract-level docs).
+    mapping(uint256 => mapping(uint256 => mapping(address => uint256))) public contributions;
 
     event CommitmentRegistered(
-        uint256 indexed id, address indexed funder, address indexed ngo, address payee, CType ctype, bytes32 regionId, uint256 amount
+        uint256 indexed id, address indexed ngo, address payee, CType ctype, bytes32 regionId, uint256 amount
     );
+    event Contributed(uint256 indexed id, address indexed contributor, uint256 amount, uint256 raised);
     event Funded(uint256 indexed id, uint256 amount);
     event RoundOpened(uint256 indexed id, bytes32 declarationHash);
     event Attested(uint256 indexed id, address indexed attestor, bytes32 evidenceHash);
     event Released(uint256 indexed id, address indexed payee, uint256 amount);
+    event RoundAdvanced(uint256 indexed id, uint256 round);
     event Frozen(uint256 indexed id, address indexed by);
     event Resumed(uint256 indexed id);
-    event Refunded(uint256 indexed id, address indexed funder, uint256 amount, string kind);
+    event Refunded(uint256 indexed id, uint256 amount, string kind);
+    event Withdrawn(uint256 indexed id, address indexed contributor, uint256 amount);
 
-    error NotFunder();
-    error NotFunderOrNgo();
+    error NotContributorOrNgo();
     error NotAttestor();
     error AlreadyAttested();
     error WrongState();
@@ -109,9 +149,12 @@ contract DDRPEscrow {
     error BadOracle();
     error FreezeWindowNotElapsed();
     error DeclarationWindowNotElapsed();
+    error FundingWindowNotElapsed();
+    error ContributorCannotBeAttestor();
+    error InvalidContribution();
+    error NothingToWithdraw();
 
     function register(RegisterParams calldata p) external returns (uint256 id) {
-        if (p.volunteer == p.funder || p.camp == p.funder) revert BadQuorumPolicy();
         if (p.requiredMask == 0 || (p.requiredMask & ~(VOLUNTEER_BIT | CAMP_BIT)) != 0) {
             revert BadQuorumPolicy();
         }
@@ -121,7 +164,6 @@ contract DDRPEscrow {
 
         id = nextId++;
         Commitment storage c = commitments[id];
-        c.funder = p.funder;
         c.ngo = p.ngo;
         c.payee = p.payee;
         c.volunteer = p.volunteer;
@@ -138,34 +180,71 @@ contract DDRPEscrow {
         c.requiredMask = p.requiredMask;
         c.threshold = p.threshold;
         c.state = State.Registered;
+        c.registeredAt = uint64(block.timestamp);
+        c.fundingWindow = p.fundingWindow;
 
-        emit CommitmentRegistered(id, p.funder, p.ngo, p.payee, p.ctype, p.regionId, p.amount);
+        emit CommitmentRegistered(id, p.ngo, p.payee, p.ctype, p.regionId, p.amount);
     }
 
-    /// @dev Funding IS the funder's approval of the attestor set + quorum policy.
-    /// Registering with funder == address(0) makes the commitment open: the
-    /// first caller to fund it becomes the funder of record (and inherits
-    /// freeze/cancel/reclaim rights) — lets an individual support the cause
-    /// without being named at registration time.
-    function fund(uint256 id) external {
+    /// @dev Anyone but the two attestors can contribute, in any amount up to
+    /// the remaining gap — no allowlist, no pre-named funder. The evidence
+    /// quorum (volunteer + camp) stays financially disinterested by
+    /// construction: they can never also be a payer.
+    /// ponytail: a contribution that would overshoot the target reverts
+    /// rather than auto-capping + refunding the excess — the last
+    /// contributor just sends a smaller amount. Add auto-capping if this
+    /// becomes a real UX complaint.
+    function contribute(uint256 id, uint256 amount) external {
         Commitment storage c = commitments[id];
-        if (c.funder == address(0)) {
-            c.funder = msg.sender;
-        } else if (msg.sender != c.funder) {
-            revert NotFunder();
-        }
         if (c.state != State.Registered) revert WrongState();
+        if (msg.sender == c.volunteer || msg.sender == c.camp) revert ContributorCannotBeAttestor();
+        if (amount == 0 || amount > c.amount - c.raised) revert InvalidContribution();
 
-        c.token.safeTransferFrom(msg.sender, address(this), c.amount);
-        c.fundedAt = uint64(block.timestamp);
-        emit Funded(id, c.amount);
+        if (c.raised == 0) c.funder = msg.sender;
+        contributions[id][c.round][msg.sender] += amount;
+        c.raised += amount;
+        c.totalContributed += amount;
+        c.token.safeTransferFrom(msg.sender, address(this), amount);
+        emit Contributed(id, msg.sender, amount, c.raised);
 
-        if (c.ctype == CType.ROUTINE) {
-            c.state = State.Open;
-            c.openedAt = uint64(block.timestamp);
-        } else {
-            c.state = State.AwaitingDeclaration;
+        if (c.raised == c.amount) {
+            c.fundedAt = uint64(block.timestamp);
+            emit Funded(id, c.amount);
+            if (c.ctype == CType.ROUTINE) {
+                c.state = State.Open;
+                c.openedAt = uint64(block.timestamp);
+            } else {
+                c.state = State.AwaitingDeclaration;
+            }
         }
+    }
+
+    /// @dev Pull-based: a refunded commitment never sends anything by
+    /// itself. Each contributor calls this once to claim their own share —
+    /// no loop over contributors, so a refund can't fail because a crowd of
+    /// small contributors would make a push-payout run out of gas. Scoped to
+    /// the round that was actually refunded, so it can never touch a past
+    /// round's already-released contributions.
+    function withdrawContribution(uint256 id) external {
+        Commitment storage c = commitments[id];
+        if (c.state != State.Refunded) revert WrongState();
+        uint256 amount = contributions[id][c.round][msg.sender];
+        if (amount == 0) revert NothingToWithdraw();
+        contributions[id][c.round][msg.sender] = 0;
+        c.token.safeTransfer(msg.sender, amount);
+        emit Withdrawn(id, msg.sender, amount);
+    }
+
+    /// @dev Permissionless like thaw(): a crowdfund that never reaches its
+    /// target shouldn't lock contributor money forever just because there's
+    /// no single funder left to call reclaim. Once fundingWindow elapses,
+    /// anyone can flip it to Refunded so contributors can pull back what
+    /// they put in. This round ends for good — it does not auto-reopen.
+    function abandonIfUnderfunded(uint256 id) external {
+        Commitment storage c = commitments[id];
+        if (c.state != State.Registered) revert WrongState();
+        if (block.timestamp <= c.registeredAt + c.fundingWindow) revert FundingWindowNotElapsed();
+        _refund(id, c, "UNDERFUNDED");
     }
 
     /// @dev The declaration gates opening only — it never joins the delivery
@@ -197,7 +276,7 @@ contract DDRPEscrow {
 
     function freeze(uint256 id) external {
         Commitment storage c = commitments[id];
-        if (msg.sender != c.funder && msg.sender != c.ngo) revert NotFunderOrNgo();
+        if (!_isContributor(id, msg.sender) && msg.sender != c.ngo) revert NotContributorOrNgo();
         if (c.state != State.Open) revert WrongState();
         if (_quorumMet(c)) revert QuorumAlreadyMet();
 
@@ -220,21 +299,26 @@ contract DDRPEscrow {
         emit Resumed(id);
     }
 
-    /// @dev D5: casting one vote clears the caller's other vote.
+    /// @dev D5: casting one vote clears the caller's other vote. Any
+    /// contributor to the current round (not just the first) can cast the
+    /// contributor-side vote — safe because cancelling still requires the
+    /// NGO to separately agree, so a single small contributor can never
+    /// unilaterally cancel.
     function resume(uint256 id) external {
         Commitment storage c = commitments[id];
         if (c.state != State.Frozen) revert WrongState();
-        if (msg.sender != c.funder && msg.sender != c.ngo) revert NotFunderOrNgo();
+        bool isContributor = _isContributor(id, msg.sender);
+        if (!isContributor && msg.sender != c.ngo) revert NotContributorOrNgo();
 
-        if (msg.sender == c.funder) {
-            c.funderResume = true;
-            c.funderCancel = false;
+        if (isContributor) {
+            c.contributorResume = true;
+            c.contributorCancel = false;
         } else {
             c.ngoResume = true;
             c.ngoCancel = false;
         }
 
-        if (c.funderResume && c.ngoResume) {
+        if (c.contributorResume && c.ngoResume) {
             c.duration += uint64(block.timestamp) - c.frozenAt;
             c.state = State.Open;
             _clearVotes(c);
@@ -245,22 +329,26 @@ contract DDRPEscrow {
     function cancel(uint256 id) external {
         Commitment storage c = commitments[id];
         if (c.state != State.Frozen) revert WrongState();
-        if (msg.sender != c.funder && msg.sender != c.ngo) revert NotFunderOrNgo();
+        bool isContributor = _isContributor(id, msg.sender);
+        if (!isContributor && msg.sender != c.ngo) revert NotContributorOrNgo();
 
-        if (msg.sender == c.funder) {
-            c.funderCancel = true;
-            c.funderResume = false;
+        if (isContributor) {
+            c.contributorCancel = true;
+            c.contributorResume = false;
         } else {
             c.ngoCancel = true;
             c.ngoResume = false;
         }
 
-        if (c.funderCancel && c.ngoCancel) _refund(id, c, "CANCELLED");
+        if (c.contributorCancel && c.ngoCancel) _refund(id, c, "CANCELLED");
     }
 
+    /// @dev Permissionless like thaw()/abandonIfUnderfunded(): there's no
+    /// single funder left to gate this on, and triggering it doesn't pay the
+    /// caller anything — it just unlocks withdrawContribution for everyone
+    /// who put money into the current round.
     function reclaim(uint256 id) external {
         Commitment storage c = commitments[id];
-        if (msg.sender != c.funder) revert NotFunder();
 
         if (c.state == State.Open) {
             if (block.timestamp <= c.openedAt + c.duration) revert DeadlineNotPassed();
@@ -276,28 +364,50 @@ contract DDRPEscrow {
         }
     }
 
+    function _isContributor(uint256 id, address who) internal view returns (bool) {
+        Commitment storage c = commitments[id];
+        return contributions[id][c.round][who] > 0;
+    }
+
     function _quorumMet(Commitment storage c) internal view returns (bool) {
         uint8 mask = c.attestMask;
         uint8 count = (mask & 1) + ((mask >> 1) & 1);
         return (mask & c.requiredMask) == c.requiredMask && count >= c.threshold;
     }
 
+    /// @dev Pays out the round, then immediately reopens the commitment for
+    /// the next one — an ongoing disaster keeps needing relief after one
+    /// verified delivery. Round-scoped state resets; past rounds' entries in
+    /// `contributions` are left untouched as an immutable per-round ledger,
+    /// never reused.
     function _release(uint256 id, Commitment storage c) internal {
-        c.state = State.Released;
+        c.totalReleased += c.amount;
         c.token.safeTransfer(c.payee, c.amount);
         emit Released(id, c.payee, c.amount);
+
+        c.round += 1;
+        c.raised = 0;
+        c.attestMask = 0;
+        c.fundedAt = 0;
+        c.openedAt = 0;
+        c.registeredAt = uint64(block.timestamp);
+        c.funder = address(0);
+        c.state = State.Registered;
+        emit RoundAdvanced(id, c.round);
     }
 
+    /// @dev Ends the current round for good — no auto-reopen. Contributors
+    /// to this exact round pull their own share via withdrawContribution;
+    /// nothing here touches any other round's ledger.
     function _refund(uint256 id, Commitment storage c, string memory kind) internal {
         c.state = State.Refunded;
-        c.token.safeTransfer(c.funder, c.amount);
-        emit Refunded(id, c.funder, c.amount, kind);
+        emit Refunded(id, c.raised, kind);
     }
 
     function _clearVotes(Commitment storage c) internal {
-        c.funderResume = false;
+        c.contributorResume = false;
         c.ngoResume = false;
-        c.funderCancel = false;
+        c.contributorCancel = false;
         c.ngoCancel = false;
     }
 }

@@ -9,7 +9,9 @@ const USD_TO_INR = 83;
 
 export function CommitmentCard({ commitment: c }: { commitment: SubgraphCommitment }) {
   const usd = formatUSDC(c.amount);
+  const raisedUsd = formatUSDC(c.raised);
   const inr = Math.round(Number(usd) * USD_TO_INR).toLocaleString("en-IN");
+  const pctRaised = c.amount === "0" ? 0 : Math.min(100, (Number(c.raised) / Number(c.amount)) * 100);
 
   return (
     <Link
@@ -19,13 +21,19 @@ export function CommitmentCard({ commitment: c }: { commitment: SubgraphCommitme
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="text-xs uppercase tracking-wide text-muted">
-            {c.ctype === "DECLARATION_GATED" ? "Declaration-gated" : "Routine"} · commitment #{c.id}
+            {c.ctype === "DECLARATION_GATED" ? "Declaration-gated" : "Routine"} · commitment #{c.id} · round {c.round}
           </div>
           <div className="mt-1 font-mono text-lg">
-            ${usd} <span className="text-sm text-muted">(~₹{inr})</span>
+            ${raisedUsd} / ${usd} <span className="text-sm text-muted">(~₹{inr} this round)</span>
+          </div>
+          <div className="mt-2 h-1.5 w-40 overflow-hidden rounded-full bg-border">
+            <div className="h-full rounded-full bg-accent" style={{ width: `${pctRaised}%` }} />
           </div>
         </div>
-        <StateBadge state={c.state} />
+        <div className="text-right">
+          <StateBadge state={c.state} />
+          <div className="mt-2 text-xs text-muted">${formatUSDC(c.totalReleased)} delivered lifetime</div>
+        </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <span>
