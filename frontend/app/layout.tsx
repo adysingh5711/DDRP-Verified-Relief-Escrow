@@ -22,7 +22,7 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: "DDRP v2 — Verified-Delivery Relief Escrow",
+  title: "DDRP — Verified-Delivery Relief Escrow",
   description: "A quorum of independent attestors releases relief funds. No single party holds an override key.",
 };
 
@@ -42,7 +42,6 @@ export default function RootLayout({
             <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
               <Link href="/" className="flex items-baseline gap-2">
                 <span className="text-lg font-semibold tracking-tight">DDRP</span>
-                <span className="font-mono text-xs text-muted">v2</span>
               </Link>
               <div className="flex items-center gap-6">
                 <Link href="/dashboard" className="text-sm text-muted transition-colors hover:text-foreground">

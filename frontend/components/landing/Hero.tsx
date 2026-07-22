@@ -8,7 +8,7 @@ export function Hero() {
           className="load-in font-mono text-xs uppercase tracking-[0.2em] text-ink-muted"
           style={{ animationDelay: "0ms" }}
         >
-          Case file — DDRP v2 · Base Sepolia
+          Case file — DDRP · Base Sepolia
         </p>
         <h1
           className="load-in mt-6 font-display text-[2.75rem] font-semibold leading-[1.05] tracking-tight sm:text-6xl"

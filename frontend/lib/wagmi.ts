@@ -6,8 +6,8 @@ import { baseSepolia, sepolia } from "wagmi/chains";
 // Sepolia. Both chains are registered so wagmi hooks can target either
 // explicitly via `chainId`.
 export const config = getDefaultConfig({
-  appName: "DDRP v2",
-  projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "ddrp-v2-demo",
+  appName: "DDRP",
+  projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "ddrp-demo",
   chains: [baseSepolia, sepolia],
   ssr: true,
 });
